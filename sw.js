@@ -7,7 +7,7 @@
 // guarda ele no próprio cache.
 // =============================================================
 
-const VERSAO = 'ingles-v7';
+const VERSAO = 'ingles-v8';
 const ARQUIVOS = [
   './',
   './css/app.css',
@@ -92,7 +92,7 @@ self.addEventListener('fetch', (e) => {
     e.respondWith((async () => {
       let resp;
       try {
-        resp = await fetch(e.request);
+        resp = await fetch(e.request, { cache: 'no-cache' });
         if (resp.ok) (await caches.open(VERSAO)).put(e.request, resp.clone());
       } catch {
         resp = await caches.match(e.request, { ignoreSearch: true });
