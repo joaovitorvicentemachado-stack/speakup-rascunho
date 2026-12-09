@@ -13,9 +13,17 @@ import { nivelDoXP, METAS, CONQUISTAS } from '../motor/gamificacao.js';
 import { hoje, somarDias } from '../motor/datas.js';
 import { UNIDADES, todasLicoes, acharLicao } from '../dados/curriculo.js';
 import { BLOCOS, calcularNivel, UNIDADE_INICIAL } from '../dados/nivelamento.js';
+import { todasUnidades } from './extras.js';
+import * as chaves from '../ia/chaves.js';
+import * as llm from '../ia/llm.js';
+import * as stt from '../ia/stt.js';
+import * as tts from '../ia/tts.js';
+import * as uso from '../ia/uso.js';
+import { revisaoPendente, gerarRevisaoSemanal } from '../ia/revisao.js';
+import * as perfilPron from '../pronuncia/perfil.js';
 
 const ir = (rota) => { location.hash = rota; };
-const indice = indexar(UNIDADES);
+const indice = () => indexar(todasUnidades());
 
 // ---------- regras da trilha ---------------------------------------
 function indiceUnidadeInicial() {
@@ -26,9 +34,11 @@ function indiceUnidadeInicial() {
 /** Uma lição está aberta se: a unidade foi liberada pelo nivelamento, é a 1ª da unidade inicial,
  *  a anterior foi concluída, ou ela mesma já foi feita. */
 export function licaoAberta(licaoId) {
-  const lista = todasLicoes();
+  const lista = todasLicoes(todasUnidades());
   const i = lista.findIndex((l) => l.id === licaoId);
   const l = lista[i];
+  if (!l) return false;
+  if (l.unidade.id.startsWith('x-')) return true; // lições pessoais (IA/correções) sempre abertas
   const est = prog.obter().licoes;
   if (est[licaoId]?.concluida) return true;
   const ui = UNIDADES.indexOf(l.unidade);
@@ -81,7 +91,8 @@ export function telaInicio(raiz) {
   });
 
   trocar(raiz, 
-    h('header', { class: 'topo-tela' }, h('div', {}, h('p', { class: 'sobretitulo' }, saudacao()), h('h1', {}, 'Seu inglês hoje')), chips()),
+    h('header', { class: 'topo-tela' }, h('div', {}, h('p', { class: 'sobretitulo' }, saudacao()), h('h1', {}, 'Seu inglês hoje')),
+      h('div', { class: 'chips' }, chips(), h('a', { class: 'botao-icone', href: '#/ajustes', 'aria-label': 'Ajustes' }, '⚙️'))),
     h('section', { class: 'cartao meta-dia' },
       h('div', { class: 'meta-anel' }, anel(xpDia, meta, 132), h('div', { class: 'meta-numero' }, h('b', {}, xpDia), h('span', {}, `de ${meta} XP`))),
       h('div', { class: 'meta-texto' },
@@ -93,6 +104,14 @@ export function telaInicio(raiz) {
       h('span', { class: 'gigante-sub' }, `${prox.unidade.icone} ${prox.unidade.titulo} · ${prox.titulo}`)),
     pendentes ? h('button', { class: 'botao botao-secundario botao-largo', type: 'button', onclick: () => ir('#/revisao') },
       `🔁 Revisar ${pendentes} ${pendentes === 1 ? 'item' : 'itens'} (repetição espaçada)`) : null,
+    h('div', { class: 'atalhos' },
+      h('button', { class: 'atalho', type: 'button', onclick: () => ir('#/conversar') },
+        h('span', { class: 'atalho-icone' }, '💬'), h('b', {}, 'Conversar'), h('span', { class: 'suave pequeno' }, chaves.temGroq() ? 'Fale com o tutor' : 'Configure a IA')),
+      h('button', { class: 'atalho', type: 'button', onclick: () => ir(`#/pronuncia/treino/${perfilPron.somMaisFraco().id}`) },
+        h('span', { class: 'atalho-icone' }, '🗣️'), h('b', {}, 'Pronúncia'), h('span', { class: 'suave pequeno' }, perfilPron.somMaisFraco().exemplo))),
+    chaves.temGroq() && revisaoPendente() && Object.keys(e.licoes).length >= 3 ? h('section', { class: 'cartao convite' },
+      h('div', {}, h('h2', {}, 'Revisão semanal com IA'), h('p', { class: 'suave' }, 'Seus pontos fortes, 3 prioridades e uma lição feita para você.')),
+      h('button', { class: 'botao botao-secundario', type: 'button', onclick: () => ir('#/progresso') }, 'Fazer')) : null,
     !e.perfil.nivel ? h('section', { class: 'cartao convite' },
       h('div', {}, h('h2', {}, 'Descubra seu nível'), h('p', { class: 'suave' }, '15 perguntas, uns 3 minutos. O app pula o que você já sabe.')),
       h('button', { class: 'botao botao-secundario', type: 'button', onclick: () => ir('#/nivel') }, 'Fazer teste')) : null,
@@ -115,10 +134,10 @@ export function telaTrilha(raiz) {
   const prox = proximaLicao();
   trocar(raiz, 
     h('header', { class: 'topo-tela' }, h('div', {}, h('p', { class: 'sobretitulo' }, `${todasLicoes().filter((l) => est[l.id]?.concluida).length} de ${todasLicoes().length} lições`), h('h1', {}, 'Trilha')), chips()),
-    ...UNIDADES.map((u, ui) => h('section', { class: `unidade cor-${u.cor}` },
+    ...todasUnidades().map((u, ui) => h('section', { class: `unidade cor-${u.cor}` },
       h('div', { class: 'unidade-topo' },
         h('span', { class: 'unidade-icone' }, u.icone),
-        h('div', {}, h('p', { class: 'sobretitulo' }, `Unidade ${ui + 1} · ${u.nivel}`), h('h2', {}, u.titulo)),
+        h('div', {}, h('p', { class: 'sobretitulo' }, u.id.startsWith('x-') ? 'Pessoal' : `Unidade ${ui + 1} · ${u.nivel}`), h('h2', {}, u.titulo)),
         h('span', { class: 'unidade-conta' }, `${u.licoes.filter((l) => est[l.id]?.concluida).length}/${u.licoes.length}`)),
       h('ol', { class: 'caminho' }, u.licoes.map((l, i) => {
         const aberta = licaoAberta(l.id);
@@ -137,7 +156,7 @@ export function telaTrilha(raiz) {
 
 // ---------- LIÇÃO ----------------------------------------------------
 export function telaLicao(raiz, id) {
-  const l = acharLicao(id);
+  const l = acharLicao(id, todasUnidades());
   if (!l) return ir('#/trilha');
   if (!licaoAberta(id)) { aviso('Essa lição ainda está bloqueada.'); return ir('#/trilha'); }
   const e = prog.obter();
@@ -165,7 +184,7 @@ export function telaRevisao(raiz) {
         h('button', { class: 'botao botao-primario', type: 'button', onclick: () => ir(`#/licao/${proximaLicao().id}`) }, 'Fazer uma lição')));
     return;
   }
-  const exercicios = gerarRevisao(lista, indice, { falar: e.perfil.falarAtivo && !prog.falaPausada() });
+  const exercicios = gerarRevisao(lista, indice(), { falar: e.perfil.falarAtivo && !prog.falaPausada() });
   iniciarSessao(raiz, {
     titulo: 'Revisão', revisao: true, exercicios,
     aoTerminar: () => prog.concluirRevisao(exercicios.length),
@@ -248,6 +267,8 @@ export function telaEstatisticas(raiz) {
       h('div', {}, h('b', {}, Object.values(e.licoes).filter((l) => l.concluida).length), h('span', {}, 'lições feitas')),
       h('div', {}, h('b', {}, cartoes.filter(aprendido).length), h('span', {}, 'itens firmes'))),
 
+    cartaoRevisaoSemanal(raiz),
+
     h('section', { class: 'cartao' },
       h('h2', {}, 'Erros por tipo'),
       h('p', { class: 'suave pequeno' }, 'Taxa de erro em cada habilidade (quanto maior a barra, mais atenção precisa).'),
@@ -264,7 +285,7 @@ export function telaEstatisticas(raiz) {
     h('section', { class: 'cartao' },
       h('h2', {}, 'Palavras e frases fracas'),
       fracos.length ? h('ul', { class: 'lista-fracos' }, fracos.map((c) => {
-        const it = indice.get(c.id);
+        const it = indice().get(c.id);
         if (!it) return null;
         return h('li', {},
           h('button', { class: 'botao-som', type: 'button', onclick: () => voz.falar(it.en), 'aria-label': `Ouvir ${it.en}` }, '🔊'),
@@ -289,6 +310,171 @@ export function telaEstatisticas(raiz) {
           h('span', { class: 'conquista-icone' }, tem ? c.icone : '🔒'),
           h('div', {}, h('b', {}, c.nome), h('p', { class: 'suave' }, tem ? `${c.desc} · ${new Date(tem + 'T12:00').toLocaleDateString('pt-BR')}` : c.desc)));
       }))));
+}
+
+
+// ---------- REVISÃO SEMANAL (Etapa 5) --------------------------------
+function cartaoRevisaoSemanal(raiz) {
+  const e = prog.obter();
+  const ultima = e.revisoesSemanais.at(-1);
+  const corpo = h('div', {});
+  const pendente = revisaoPendente();
+  const temIA = llm.cadeia().length > 0;
+
+  function mostrar(r) {
+    if (!r) return trocar(corpo, h('p', { class: 'suave' }, 'Ainda não há revisão. Gere a primeira depois de alguns dias de estudo.'));
+    trocar(corpo,
+      h('p', { class: 'suave pequeno' }, `Gerada em ${new Date(r.data).toLocaleDateString('pt-BR')}`),
+      h('h3', {}, '💪 Pontos fortes'),
+      h('ul', { class: 'lista-simples' }, r.pontos_fortes.map((x) => h('li', {}, x))),
+      h('h3', {}, '🎯 3 prioridades da semana'),
+      h('ol', { class: 'lista-simples' }, r.prioridades.map((x) => h('li', {}, x))),
+      r.licaoId ? h('button', { class: 'botao botao-primario', type: 'button', onclick: () => ir(`#/licao/${r.licaoId}`) }, 'Fazer a lição criada para você') : null);
+  }
+  mostrar(ultima);
+
+  const botao = h('button', { class: `botao ${pendente ? 'botao-primario' : 'botao-secundario'}`, type: 'button', disabled: !temIA, onclick: async () => {
+    botao.disabled = true;
+    botao.textContent = 'Analisando sua semana…';
+    try {
+      const r = await gerarRevisaoSemanal(indice());
+      aviso('Revisão pronta! A lição nova já está na trilha.', 'ok', 4000);
+      mostrar(r);
+      botao.textContent = 'Gerar de novo';
+    } catch (err) {
+      aviso(err.message, 'erro', 6000);
+      botao.textContent = 'Tentar de novo';
+    }
+    botao.disabled = false;
+  } }, pendente ? 'Gerar revisão da semana' : 'Gerar de novo');
+
+  return h('section', { class: 'cartao', id: 'revisao-semanal' },
+    h('h2', {}, '🤖 Revisão semanal com IA'),
+    h('p', { class: 'suave pequeno' }, 'A IA lê um resumo dos seus números e erros (nada pessoal) e cria 3 prioridades e uma lição nova na trilha.'),
+    corpo,
+    temIA ? botao : h('p', { class: 'aviso-inline' }, 'Cole sua chave da Groq em Ajustes para usar.'));
+}
+
+// ---------- CONFIGURAÇÃO DA IA ---------------------------------------
+/** Aplica as preferências salvas (chamar ao abrir o app e ao mudar). */
+export function aplicarConfigIA() {
+  const p = prog.obter().perfil;
+  stt.preferir(p.sttPref || 'auto');
+  llm.preferir(p.llmPref || 'auto');
+  tts.configurar({ preferido: p.ttsPref || 'auto', vozOrpheus: p.vozOrpheus || 'hannah', kokoroAtivo: !!p.kokoroAtivo });
+}
+
+function secaoIA(raiz, linha) {
+  const p = prog.obter().perfil;
+  const salvarPerfil = (m) => { prog.atualizarPerfil(m); aplicarConfigIA(); };
+  const sel = (id, valor, opcoes, aoMudar) => h('select', { id, onchange: (ev) => aoMudar(ev.target.value) },
+    opcoes.map(([v, n]) => h('option', { value: v, selected: v === (valor || 'auto') }, n)));
+
+  // --- campo da chave (nunca mostrado inteiro; fica só neste aparelho)
+  const campoChave = (nome, rotulo, placeholder, dica) => {
+    const atual = chaves.obter(nome);
+    const entrada = h('input', { type: 'password', class: 'campo', id: `aj-chave-${nome}`, placeholder: atual ? chaves.mascarar(atual) : placeholder, autocomplete: 'off', spellcheck: 'false' });
+    const estado = h('p', { class: 'suave pequeno' }, atual ? `Salva: ${chaves.mascarar(atual)}` : 'Nenhuma salva.');
+    return h('div', { class: 'ajuste-coluna' },
+      h('b', {}, rotulo), dica && h('p', { class: 'suave pequeno' }, dica),
+      h('div', { class: 'campo-linha' }, entrada,
+        h('button', { class: 'botao botao-primario botao-mini', type: 'button', onclick: async () => {
+          const v = entrada.value.trim();
+          if (!v) return aviso('Cole a chave no campo primeiro.');
+          if (nome === 'groq' && !v.startsWith('gsk_')) return aviso('Chave da Groq começa com "gsk_". Confira se copiou inteira.', 'erro', 4500);
+          chaves.definir(nome, v);
+          entrada.value = '';
+          entrada.placeholder = chaves.mascarar(v);
+          estado.textContent = `Salva: ${chaves.mascarar(v)}`;
+          aviso('Chave salva só neste aparelho.', 'ok');
+          if (nome === 'groq') testar();
+        } }, 'Salvar')),
+      estado,
+      atual ? h('button', { class: 'link perigo', type: 'button', onclick: () => { chaves.definir(nome, ''); aviso('Chave removida deste aparelho.'); telaAjustes(raiz); } }, 'Remover') : null);
+  };
+
+  const resultadoTeste = h('p', { class: 'pequeno', 'aria-live': 'polite' });
+  async function testar() {
+    if (!chaves.temGroq()) return (resultadoTeste.textContent = 'Salve a chave primeiro.');
+    resultadoTeste.textContent = 'Testando…';
+    try {
+      const modelos = await llm.testarGroq();
+      const tem = (m) => modelos.includes(m) ? '✓' : '✗';
+      resultadoTeste.textContent = `✅ Chave funcionando. Conversa ${tem('llama-3.3-70b-versatile')} · Whisper ${tem('whisper-large-v3')} · Voz Orpheus ${tem('canopylabs/orpheus-v1-english')}`;
+    } catch (err) { resultadoTeste.textContent = `❌ ${err.message}`; }
+  }
+
+  // --- downloads opcionais
+  const botaoWhisper = h('button', { class: 'botao botao-secundario', type: 'button', onclick: async () => {
+    botaoWhisper.disabled = true;
+    try {
+      await stt.carregarWhisperLocal((x) => { if (x?.status === 'progress' && x.progress != null) botaoWhisper.textContent = `Baixando… ${Math.round(x.progress)}%`; });
+      botaoWhisper.textContent = '✓ Whisper local pronto';
+      aviso('Whisper baixado. Agora a transcrição pode funcionar sem internet.', 'ok', 4000);
+    } catch (err) { aviso(`Não deu para baixar: ${err.message}`, 'erro', 6000); botaoWhisper.disabled = false; botaoWhisper.textContent = 'Tentar de novo'; }
+  } }, stt.whisperLocalBaixado() ? '✓ Já baixado (carregar)' : 'Baixar (~250 MB)');
+
+  const botaoKokoro = h('button', { class: 'botao botao-secundario', type: 'button', onclick: async () => {
+    botaoKokoro.disabled = true;
+    try {
+      await tts.carregarKokoro((x) => { if (x?.status === 'progress' && x.progress != null) botaoKokoro.textContent = `Baixando… ${Math.round(x.progress)}%`; });
+      salvarPerfil({ kokoroAtivo: true });
+      botaoKokoro.textContent = '✓ Kokoro ativo';
+      aviso('Voz Kokoro pronta (reserva quando a Groq acabar).', 'ok', 4000);
+    } catch (err) { aviso(`Não deu para baixar: ${err.message}`, 'erro', 6000); botaoKokoro.disabled = false; botaoKokoro.textContent = 'Tentar de novo'; }
+  } }, p.kokoroAtivo ? '✓ Ativo (carregar)' : 'Ativar (~90 MB)');
+
+  // --- painel de uso de hoje
+  const u = uso.obterHoje();
+  const painelUso = h('div', { class: 'barras' }, Object.entries(uso.LIMITES).map(([id, lim]) => {
+    const f = uso.fracao(id);
+    const g = u.por[id];
+    const motivo = uso.motivoBloqueio(id);
+    return h('div', { class: 'barra-linha' },
+      h('span', { class: 'barra-nome' }, lim.nome),
+      h('div', { class: 'barra-trilho' }, h('i', { class: f > 0.8 ? 'alta' : f > 0.5 ? 'media' : 'baixa', style: { width: `${Math.max(2, f * 100)}%` } })),
+      h('span', { class: 'barra-valor' }, motivo || (g ? `${g.req}/${lim.req}${lim.estimado ? '*' : ''}` : '0')));
+  }));
+
+  return [
+    h('section', { class: 'cartao lista-ajustes', id: 'ajustes-ia' },
+      h('h2', {}, '🔑 IA: chaves (grátis)'),
+      h('p', { class: 'suave pequeno' }, 'As chaves ficam guardadas só neste aparelho. Não vão para o GitHub, não entram no "Exportar progresso" e só são enviadas para o próprio serviço (Groq/Google).'),
+      campoChave('groq', 'Chave da Groq', 'gsk_…', 'Principal: conversa, transcrição e voz. Grátis em console.groq.com → API Keys.'),
+      h('div', { class: 'linha-botoes' }, h('button', { class: 'botao botao-secundario', type: 'button', onclick: testar }, 'Testar chave'), resultadoTeste),
+      h('details', { class: 'guia' },
+        h('summary', {}, 'Como pegar a chave da Groq (2 min)'),
+        h('ol', { class: 'lista-simples' },
+          h('li', {}, 'Abra console.groq.com e entre com sua conta Google.'),
+          h('li', {}, 'Menu "API Keys" → "Create API Key" → dê um nome (ex.: speakup).'),
+          h('li', {}, 'Copie a chave (começa com gsk_) e cole no campo acima → Salvar.'),
+          h('li', {}, 'Para a voz Orpheus: em console.groq.com/playground escolha o modelo "canopylabs/orpheus-v1-english" e aceite os termos uma vez.'),
+          h('li', {}, 'Faça isso no PC e no celular (cada aparelho guarda a própria cópia).'))),
+      campoChave('gemini', 'Chave do Gemini (opcional)', 'AIza…', 'Dá voz natural às explicações em português (e serve de reserva se a Groq acabar). Grátis em aistudio.google.com → Get API key.'),
+      campoChave('lmstudio', 'Endereço do LM Studio (opcional, só PC)', 'http://localhost:1234', 'Reserva 100% offline: rode um modelo no LM Studio e ative o servidor local (com CORS ligado).')),
+
+    h('section', { class: 'cartao lista-ajustes' },
+      h('h2', {}, '🎙️ Conversa: provedores'),
+      linha('Transcrição (sua fala)', 'Automático: Whisper da Groq (entende inglês e português); o Whisper local, só de inglês, fica de reserva.',
+        sel('aj-stt', p.sttPref, [['auto', 'Automático'], ['groq-whisper', 'Whisper (Groq)'], ['whisper-local', 'Whisper local'], ['navegador', 'Navegador']], (v) => salvarPerfil({ sttPref: v }))),
+      linha('Cérebro da conversa', 'Se acabar o limite, troca sozinho para o próximo.',
+        sel('aj-llm', p.llmPref, [['auto', 'Automático'], ...llm.PROVEDORES.map((x) => [x.id, x.nome])], (v) => salvarPerfil({ llmPref: v }))),
+      linha('Voz da IA', 'Orpheus soa natural (100 falas/dia grátis); depois cai para Kokoro ou voz do sistema.',
+        sel('aj-tts', p.ttsPref, [['auto', 'Automático'], ['orpheus', tts.NOMES.orpheus], ['kokoro', tts.NOMES.kokoro], ['navegador', tts.NOMES.navegador]], (v) => salvarPerfil({ ttsPref: v }))),
+      linha('Voz Orpheus', null,
+        sel('aj-orpheus', p.vozOrpheus || 'hannah', tts.VOZES_ORPHEUS.map((v) => [v, v[0].toUpperCase() + v.slice(1)]), (v) => salvarPerfil({ vozOrpheus: v }))),
+      linha('Retorno das suas frases', 'Por escrito: o que ficou certo, o erro e o porquê, e as formas formal e informal.',
+        sel('aj-feedback', p.feedbackTurno || 'durante', [['durante', 'Durante a conversa e no resumo'], ['final', 'Só no resumo do final']], (v) => salvarPerfil({ feedbackTurno: v }))),
+      linha('Pausa para entender que você terminou', 'Aumente se a IA te corta no meio da frase.',
+        sel('aj-pausa', String(p.pausaFala || 1000), [['700', 'Curta (0,7 s)'], ['1000', 'Normal (1 s)'], ['1500', 'Longa (1,5 s)'], ['2200', 'Bem longa (2,2 s)']], (v) => salvarPerfil({ pausaFala: +v }))),
+      linha('Whisper local (PC)', 'Transcrição no próprio aparelho, sem limite. Melhor no PC.', botaoWhisper),
+      linha('Voz Kokoro (reserva)', 'Voz neural no aparelho, sem limite. Pesada no celular.', botaoKokoro)),
+
+    h('section', { class: 'cartao' },
+      h('h2', {}, '📈 Uso grátis de hoje'),
+      h('p', { class: 'suave pequeno' }, 'Pedidos feitos hoje / limite diário gratuito. * = limite estimado. Zera à meia-noite (horário da Groq: UTC).'),
+      painelUso),
+  ];
 }
 
 // ---------- AJUSTES -------------------------------------------------------
@@ -332,7 +518,7 @@ export function telaAjustes(raiz) {
   }
 
   trocar(raiz, 
-    h('header', { class: 'topo-tela' }, h('div', {}, h('h1', {}, 'Ajustes'))),
+    h('header', { class: 'topo-tela' }, h('div', {}, h('button', { class: 'link', type: 'button', onclick: () => history.length > 1 ? history.back() : ir('#/') }, '← Voltar'), h('h1', {}, 'Ajustes'))),
     h('section', { class: 'cartao lista-ajustes' },
       h('h2', {}, 'Estudo'),
       linha('Meta diária', 'Quanto XP você quer fazer por dia.', selMeta),
@@ -344,6 +530,7 @@ export function telaAjustes(raiz) {
       linha('Voz em inglês', 'Vozes "online" precisam de internet.', selVoz),
       linha('Velocidade da voz', null, selVel),
       linha('Tema', null, selTema)),
+    ...secaoIA(raiz, linha),
     h('section', { class: 'cartao lista-ajustes' },
       h('h2', {}, 'Sincronizar PC e celular'),
       h('p', { class: 'suave pequeno' }, 'O progresso fica só neste aparelho. Para levar ao outro: Exportar aqui, mandar o arquivo para lá e Importar.'),

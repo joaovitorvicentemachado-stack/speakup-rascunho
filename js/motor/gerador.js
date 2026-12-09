@@ -112,18 +112,20 @@ export function gerarLicao(licao, unidade, { falar = true } = {}) {
   const f = (i) => F[i % F.length];
   const p = (i) => P[i % P.length];
 
+  // Lições sem palavras (ex.: criadas pela IA a partir dos seus erros) usam só frases.
+  const comPalavras = P.length > 0;
   const lista = [
-    exEscolhaPalavra(p(0), poolP, 'en-pt'),
-    exEscolhaPalavra(p(1), poolP, 'pt-en'),
-    exPares(P),
+    comPalavras && exEscolhaPalavra(p(0), poolP, 'en-pt'),
+    comPalavras && exEscolhaPalavra(p(1), poolP, 'pt-en'),
+    comPalavras && P.length >= 2 && exPares(P),
     exLacuna(f(0), P, poolF),
     exMontar(f(1), poolF, 'en'),
     exDitado(f(2)),
-    exEscolhaPalavra(p(2), poolP, 'en-pt'),
-    exEscolhaFrase(f(3), poolF),
-    exMontar(f(2), poolF, 'pt'),
+    comPalavras && exEscolhaPalavra(p(2), poolP, 'en-pt'),
+    poolF.length >= 2 && exEscolhaFrase(f(3), poolF),
+    comPalavras && exMontar(f(2), poolF, 'pt'),
     exTraduzir(f(0)),
-  ];
+  ].filter(Boolean);
   if (falar) lista.push(exFalar(f(3)), exFalar(f(1)));
   return lista;
 }

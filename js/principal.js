@@ -3,7 +3,10 @@
 // navegação, tema e voz. Cada tela fica em js/ui/telas.js.
 // =============================================================
 
-import { h } from './ui/dom.js';
+import { h, aviso } from './ui/dom.js';
+import { telaConversa, encerrarSeAtiva } from './ui/conversa.js';
+import { telaPronuncia, telaTreino, telaJogo } from './ui/pronuncia.js';
+import * as uso from './ia/uso.js';
 import * as telas from './ui/telas.js';
 import * as prog from './motor/progresso.js';
 import * as voz from './motor/voz.js';
@@ -14,6 +17,8 @@ const raiz = document.getElementById('tela');
 const perfil = prog.obter().perfil;
 telas.aplicarTema(perfil.tema);
 voz.configurar({ vozURI: perfil.vozURI, velocidade: perfil.velocidade });
+telas.aplicarConfigIA();
+uso.definirAviso((msg) => aviso(msg, 'info', 5000));
 prog.definirResumoExtra(() => ({ unidadesCompletas: telas.unidadesCompletas() }));
 iniciarPWA();
 
@@ -24,15 +29,20 @@ const ROTAS = [
   [/^#\/revisao$/, () => telas.telaRevisao(raiz), 'revisao'],
   [/^#\/nivel$/, () => telas.telaNivelamento(raiz), null],
   [/^#\/progresso$/, () => telas.telaEstatisticas(raiz), 'progresso'],
-  [/^#\/ajustes$/, () => telas.telaAjustes(raiz), 'ajustes'],
+  [/^#\/ajustes$/, () => telas.telaAjustes(raiz), 'inicio'],
+  [/^#\/conversar$/, () => telaConversa(raiz), 'conversar'],
+  [/^#\/pronuncia$/, () => telaPronuncia(raiz), 'pronuncia'],
+  [/^#\/pronuncia\/treino\/([\w-]+)$/, (m) => telaTreino(raiz, m[1]), 'pronuncia'],
+  [/^#\/pronuncia\/livre$/, () => telaTreino(raiz, null, sessionStorage.getItem('frase-livre') || 'Nice to meet you.'), 'pronuncia'],
+  [/^#\/pronuncia\/jogo\/([\w-]+)$/, (m) => telaJogo(raiz, m[1]), 'pronuncia'],
 ];
 
 const ABAS = [
   ['inicio', '#/', '🏠', 'Início'],
   ['trilha', '#/trilha', '🗺️', 'Trilha'],
-  ['revisao', '#/revisao', '🔁', 'Revisar'],
+  ['conversar', '#/conversar', '💬', 'Conversar'],
+  ['pronuncia', '#/pronuncia', '🎯', 'Pronúncia'],
   ['progresso', '#/progresso', '📊', 'Progresso'],
-  ['ajustes', '#/ajustes', '⚙️', 'Ajustes'],
 ];
 
 const nav = h('nav', { class: 'abas', 'aria-label': 'Navegação' });
@@ -47,6 +57,7 @@ function desenharNav(ativa) {
 
 function rotear() {
   document.body.classList.remove('em-sessao');
+  encerrarSeAtiva();
   voz.parar();
   const hash = location.hash || '#/';
   for (const [re, fn, aba] of ROTAS) {

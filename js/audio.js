@@ -59,7 +59,7 @@ export class Gravador {
       await this.ctx.close();
       const blob = new Blob(this.partes, { type: this.recorder.mimeType || 'audio/webm' });
       const amostras = await blobPara16k(blob);
-      this.resultado = { blob, amostras: cortarSilencio(amostras) };
+      this.resultado = { blob, amostras: cortarSilencio(amostras), qualidade: qualidade(amostras) };
       this._ok(this.resultado);
     } catch (e) {
       this._falha(e);
@@ -109,4 +109,59 @@ export function temVoz(x) {
   let pico = 0;
   for (const v of x) pico = Math.max(pico, Math.abs(v));
   return pico > 0.02;
+}
+
+/**
+ * Mede a qualidade da gravação: tempo de fala, relação sinal/ruído e saturação.
+ * Usado para avisar "ambiente barulhento" ou "áudio curto demais".
+ */
+export function qualidade(x, taxa = TAXA_MODELO) {
+  const q = Math.round(taxa * 0.02);
+  const e = [];
+  let pico = 0;
+  for (let i = 0; i < x.length; i += q) {
+    let s = 0;
+    const fim = Math.min(x.length, i + q);
+    for (let j = i; j < fim; j++) { s += x[j] * x[j]; pico = Math.max(pico, Math.abs(x[j])); }
+    e.push(Math.sqrt(s / Math.max(1, fim - i)));
+  }
+  if (!e.length) return { falaSeg: 0, snrDb: 0, pico: 0, avisos: ['Nenhum áudio gravado.'] };
+  const ord = [...e].sort((a, b) => a - b);
+  const ruido = Math.max(1e-4, ord[Math.floor(ord.length * 0.1)]);
+  const fala = ord[Math.floor(ord.length * 0.9)];
+  const limiar = Math.max(ruido * 3, 0.01);
+  const falaSeg = e.filter((v) => v > limiar).length * 0.02;
+  const snrDb = 20 * Math.log10(fala / ruido);
+  const avisos = [];
+  if (falaSeg < 0.25) avisos.push('Áudio curto demais: fale a palavra inteira, sem pressa.');
+  if (snrDb < 12) avisos.push('Ambiente barulhento: o resultado pode não ser confiável. Tente num lugar mais silencioso.');
+  if (pico > 0.98) avisos.push('Som estourado: afaste um pouco o microfone.');
+  if (pico < 0.03) avisos.push('Volume muito baixo: fale mais perto do microfone.');
+  return { falaSeg: +falaSeg.toFixed(2), snrDb: Math.round(snrDb), pico: +pico.toFixed(2), avisos };
+}
+
+/** Reamostra (interpolação linear) — usado pelo detector de fala contínuo. */
+export function reamostrar(x, de, para = TAXA_MODELO) {
+  if (de === para) return x;
+  const r = de / para;
+  const n = Math.floor(x.length / r);
+  const y = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const p = i * r, i0 = Math.floor(p), f = p - i0;
+    y[i] = (x[i0] || 0) * (1 - f) + (x[i0 + 1] || 0) * f;
+  }
+  return y;
+}
+
+/** Float32 mono → arquivo WAV 16-bit (para enviar ao Whisper da Groq). */
+export function paraWav(x, taxa = TAXA_MODELO) {
+  const buf = new ArrayBuffer(44 + x.length * 2);
+  const v = new DataView(buf);
+  const txt = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  txt(0, 'RIFF'); v.setUint32(4, 36 + x.length * 2, true); txt(8, 'WAVE'); txt(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, taxa, true); v.setUint32(28, taxa * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  txt(36, 'data'); v.setUint32(40, x.length * 2, true);
+  for (let i = 0; i < x.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x[i])) * 0x7fff, true);
+  return new Blob([buf], { type: 'audio/wav' });
 }

@@ -68,12 +68,36 @@ class ReconhecedorNavegador {
       this.pendentes.clear();
     };
     const r = await this._enviar({ tipo: 'carregar', ...this.cfg });
-    return { ms: r.ms, detalhes: `${this.cfg.dispositivo.toUpperCase()} · ${r.threads} thread(s)` };
+    this.modo = r.modo;
+    return { ms: r.ms, detalhes: `${this.cfg.dispositivo.toUpperCase()} · ${r.threads} thread(s)${r.modo === 'simples' ? ' · sem confiança' : ''}` };
   }
 
   async reconhecer(amostras) {
     // Copiamos porque o buffer é transferido para o worker.
     const r = await this._enviar({ tipo: 'reconhecer', amostras: amostras.slice() });
-    return { ipa: r.ipa, ms: r.ms };
+    return { ipa: r.ipa, ms: r.ms, fonemas: r.fonemas };
   }
+}
+
+// ---------- reconhecedor compartilhado pelo app (carrega uma vez) ----------
+let compartilhado = null, carregando = null;
+const MARCA = 'ingles:fonemas-baixado';
+export const fonemasBaixado = () => { try { return localStorage.getItem(MARCA) === '1'; } catch { return false; } };
+export const reconhecedorPronto = () => compartilhado;
+
+/** Carrega (ou reaproveita) o reconhecedor de fonemas do aparelho. */
+export function obterReconhecedor(aoProgredir) {
+  if (compartilhado) return Promise.resolve(compartilhado);
+  if (!carregando) {
+    carregando = (async () => {
+      const r = criarReconhecedor('navegador-speako');
+      const info = await r.carregar(aoProgredir);
+      await r.reconhecer(new Float32Array(16000)); // aquecimento
+      try { localStorage.setItem(MARCA, '1'); } catch { /* ok */ }
+      compartilhado = r;
+      r.info = info;
+      return r;
+    })().catch((e) => { carregando = null; throw e; });
+  }
+  return carregando;
 }

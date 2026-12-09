@@ -1,4 +1,4 @@
-# Speak Up (Etapas 0, 1 e 2)
+# Speak Up (Etapas 0 a 5)
 
 App instalável (PWA), 100% gratuito e offline: lições, revisão e progresso rodam **no seu aparelho**.
 Não usa tokens do Claude nem assinatura.
@@ -20,6 +20,41 @@ Não usa tokens do Claude nem assinatura.
 | `js/motor/gamificacao.js` | XP, níveis, vidas, conquistas |
 | `js/motor/voz.js` / `js/motor/fala.js` | Voz do navegador / ouvir e repetir |
 | `js/ui/*.js`, `css/app.css` | Telas e visual |
+
+
+## Etapas 3, 4 e 5 (conversa com IA, pronúncia por fonemas, revisão semanal)
+
+**Privacidade:** o repositório só tem código. Não tem chave, login, nome nem dados de ninguém.
+As chaves de API e o progresso ficam no `localStorage` de cada aparelho. As chaves não entram no "Exportar progresso".
+
+### Primeira configuração (cada aparelho)
+1. **Ajustes → Chave da Groq** → cole a chave `gsk_…` → **Salvar** → **Testar chave**.
+2. Para a voz natural (Orpheus): entre em console.groq.com/playground, escolha `canopylabs/orpheus-v1-english` e aceite os termos uma vez.
+3. Opcional no PC: **Baixar Whisper local** (~250 MB), que transcreve sem limite.
+4. **Pronúncia → Baixar avaliador** (355 MB, uma vez, no Wi-Fi).
+
+### Módulos
+
+| Arquivo | Função |
+|---|---|
+| `js/ia/chaves.js` | Guarda as chaves só no aparelho |
+| `js/ia/uso.js` | Conta o uso diário grátis; avisa em 80%; troca de provedor em 95% ou ao receber 429 |
+| `js/ia/llm.js` | Cadeia de IAs: Groq Llama 3.3 70B → GPT-OSS 120B → Llama 8B → Gemini Flash → LM Studio, com streaming |
+| `js/ia/stt.js`, `js/ia/whisper-worker.js` | Transcrição: Whisper local (PC) / Whisper Groq / navegador |
+| `js/ia/tts.js` | Voz: Orpheus (Groq) → Kokoro (no aparelho) → voz do sistema; fala frase a frase |
+| `js/ia/vad.js` | Detecta início e fim da fala sem botão; permite interromper a IA |
+| `js/ia/tutor.js` | Prompt do tutor, cenários, resumo de erros da sessão |
+| `js/ia/revisao.js` | Etapa 5: revisão semanal e lição gerada na trilha |
+| `js/pronuncia/fonetica.js`, `dicionario.js` | Pronúncia esperada (CMUdict → IPA; o dicionário completo carrega sob demanda) |
+| `js/pronuncia/alinhamento.js` | Alinhamento Needleman-Wunsch, nota 0–100, diagnóstico por som |
+| `js/pronuncia/perfil.js` | Perfil por som ao longo do tempo; só confirma um erro que se repete |
+| `js/pronuncia/sons.js` | Sons difíceis para brasileiros, pares mínimos, dicas de boca |
+| `js/ui/conversa.js`, `js/ui/pronuncia.js`, `js/ui/extras.js` | Telas |
+
+### Limites honestos
+- O avaliador de fonemas erra às vezes, principalmente com ruído, áudio curto ou baixa certeza. Por isso o app mostra a certeza, confirma só erros repetidos e deixa você comparar sua voz com o modelo.
+- Plano grátis da Groq: cerca de 1.000 pedidos/dia de conversa e 100 falas/dia na voz Orpheus. Depois disso a voz cai para Kokoro ou para a voz do sistema.
+- Sem internet: as lições, a revisão e a pronúncia (com o modelo já baixado) funcionam. A conversa só funciona com o LM Studio no PC.
 
 ## Etapa 1 (laboratório)
 
@@ -53,12 +88,12 @@ Abra **http://localhost:8080** no Chrome ou Edge. Para parar: Ctrl+C no terminal
 ## Opção 2: publicar grátis no GitHub Pages (PC + celular)
 
 1. Crie uma conta em github.com (se ainda não tiver).
-2. Clique em **New repository** → nome `pronuncia` → **Public** → **Create repository**.
+2. Clique em **New repository** → nome `speakup` → **Public** → **Create repository**.
 3. Na página do repositório: **uploading an existing file** → arraste **todo o conteúdo** da pasta `ingles-app`
    (o `index.html` precisa ficar na raiz, não dentro de outra pasta) → **Commit changes**.
 4. **Settings → Pages** → em *Source* escolha **Deploy from a branch** → branch **main**, pasta **/(root)** → **Save**.
-5. Espere 1–2 min. O endereço será `https://SEU-USUARIO.github.io/pronuncia/`.
-6. No Redmi 13, abra esse endereço no **Chrome** → menu ⋮ → **Instalar app** (ou "Adicionar à tela inicial").
+5. Espere 1–2 min. O endereço será `https://SEU-USUARIO.github.io/speakup/`.
+6. No celular, abra esse endereço no **Chrome** → menu ⋮ → **Instalar app** (ou "Adicionar à tela inicial").
 
 Para atualizar depois: faça upload dos arquivos novos no mesmo repositório; o app pega a versão nova na próxima abertura.
 
@@ -76,4 +111,4 @@ Alternativa ainda mais simples (sem conta no GitHub): app.netlify.com/drop → a
 
 - **Multithread:** o `sw.js` ativa o "cross-origin isolation" sozinho (a página recarrega uma vez na 1ª visita). Se algo quebrar, abra com `?coi=0` no fim do endereço.
 - **Celular:** o modelo ocupa ~0,7–1 GB de RAM enquanto roda. Feche outros apps se o Chrome recarregar a página.
-- **Groq:** a Etapa 0 só confirma que a rede chega à API (resposta 401 sem chave = ok). A chave gratuita entra na próxima etapa.
+- **Groq:** a Etapa 0 só confirma que a rede chega à API (resposta 401 sem chave = ok).

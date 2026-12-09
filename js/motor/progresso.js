@@ -29,6 +29,10 @@ function estadoInicial() {
     contadores: { revisoes: 0, falas: 0 },
     ultimaLicao: null,
     pularFalaAte: 0,
+    conversas: [],                     // resumos das sessões de conversa (erros, itens para estudar)
+    pronuncia: { sons: {}, itens: {}, percepcao: {} },
+    unidadesExtras: [],                // lições criadas pela IA (revisão semanal, correções)
+    revisoesSemanais: [],
   };
 }
 
@@ -40,7 +44,7 @@ function carregar() {
   // Completa campos novos de versões antigas.
   const base = estadoInicial();
   return { ...base, ...salvo, perfil: { ...base.perfil, ...salvo.perfil }, contadores: { ...base.contadores, ...salvo.contadores },
-    estatisticas: { ...base.estatisticas, ...salvo.estatisticas } };
+    estatisticas: { ...base.estatisticas, ...salvo.estatisticas }, pronuncia: { ...base.pronuncia, ...salvo.pronuncia } };
 }
 
 const ouvintes = new Set();
@@ -159,6 +163,19 @@ function finalizar(xp) {
   for (const c of novas) estado.conquistas[c.id] = hoje();
   salvar();
   return { xp, conquistas: novas };
+}
+
+/** Altera o estado com uma função e salva (para módulos novos: conversa, pronúncia, revisão). */
+export function alterar(fn) {
+  fn(estado);
+  salvar();
+}
+
+/** XP de atividades fora das lições (conversa, pronúncia). */
+export function ganharXPAtividade(qtd) {
+  if (qtd <= 0) return { xp: 0, conquistas: [] };
+  ganharXP(qtd);
+  return finalizar(qtd);
 }
 
 export function pularFala(minutos = 15) {

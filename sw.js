@@ -7,7 +7,7 @@
 // guarda ele no próprio cache.
 // =============================================================
 
-const VERSAO = 'ingles-v4';
+const VERSAO = 'ingles-v7';
 const ARQUIVOS = [
   './',
   './css/app.css',
@@ -24,6 +24,15 @@ const ARQUIVOS = [
   './js/fonemas-servidor.js',
   './js/fonemas-worker.js',
   './js/fonemas.js',
+  './js/ia/chaves.js',
+  './js/ia/llm.js',
+  './js/ia/revisao.js',
+  './js/ia/stt.js',
+  './js/ia/tts.js',
+  './js/ia/tutor.js',
+  './js/ia/uso.js',
+  './js/ia/vad.js',
+  './js/ia/whisper-worker.js',
   './js/laboratorio.js',
   './js/motor/correcao.js',
   './js/motor/datas.js',
@@ -34,9 +43,17 @@ const ARQUIVOS = [
   './js/motor/srs.js',
   './js/motor/voz.js',
   './js/principal.js',
+  './js/pronuncia/alinhamento.js',
+  './js/pronuncia/dicionario.js',
+  './js/pronuncia/fonetica.js',
+  './js/pronuncia/perfil.js',
+  './js/pronuncia/sons.js',
   './js/pwa.js',
+  './js/ui/conversa.js',
   './js/ui/dom.js',
   './js/ui/exercicios.js',
+  './js/ui/extras.js',
+  './js/ui/pronuncia.js',
   './js/ui/sessao.js',
   './js/ui/telas.js',
   './laboratorio.html',
